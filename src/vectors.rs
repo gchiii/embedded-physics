@@ -1,3 +1,5 @@
+/// Vector math utilities and types for sprite physics and geometry.
+
 use core::ops::{Add, Mul, Neg, Sub};
 use core::fmt::Debug;
 use defmt::error;
@@ -16,35 +18,41 @@ use num_traits::Float;
 // use defmt::info;
 use thiserror_no_std::Error;
 
+/// Errors that can occur in sprite vector operations.
 #[derive(Debug, Error, defmt::Format)]
 pub enum SpriteError {
+    /// Conversion between types failed.
     ConversionError,
+    /// Infallible error.
     Infallible(#[from] core::convert::Infallible),
+    /// Other error.
     OtherError,
 }
 
 extern crate micromath as mm;
 
+/// Trait for types that can be used as vector components.
 pub trait VecComp: 
     Component
     + ToPrimitive
     + FromPrimitive
     + core::ops::Neg<Output = Self>
-    // + SquareRoot
     + defmt::Format
 {}
 
 impl VecComp for i32 {}
 impl VecComp for f32 {}
 
-
+/// A generic 2D vector for sprite operations.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SpriteVector<C: VecComp>(pub Vector2d<C>);
 
 impl<C: VecComp> SpriteVector<C> {
+    /// Returns the x component.
     fn get_x(&self) -> C {
         self.0.x
     }
+    /// Returns the y component.
     fn get_y(&self) -> C {
         self.0.y
     }
@@ -117,6 +125,7 @@ impl<C: VecComp> Sub for SpriteVector<C>
 }
 
 impl<C: VecComp> From<Point> for SpriteVector<C> {
+    /// Converts a Point into a SpriteVector.
     fn from(value: Point) -> Self {
         let x = C::from_i32(value.x).unwrap_or_default();
         let y = C::from_i32(value.y).unwrap_or_default();
@@ -130,7 +139,6 @@ impl From<(f32,f32)> for SpriteVector<i32> {
         (Float::round(x) as i32, y.round() as i32).into()
     }
 }
-
 
 impl<C: VecComp> core::ops::DerefMut for SpriteVector<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
@@ -158,19 +166,16 @@ impl<C: VecComp> PartialOrd for SpriteVector<C> {
     }
 }
 
-
 impl<C: VecComp> From<SpriteVector<C>> for Point {
+    /// Converts a SpriteVector into a Point.
     fn from(value: SpriteVector<C>) -> Self {
-
         let x = value.0.x.to_f32().unwrap_or_else(||{
             error!("unable to convert from {}", value.0.x);
             panic!();
-            // f32::default()
         });
         let y = value.0.y.to_f32().unwrap_or_else(||{
             error!("unable to convert from {}", value.0.y);
             panic!();
-            // f32::default()
         });
         Point { x: x.round() as i32, y: y.round() as i32 }
     }
@@ -183,6 +188,7 @@ impl<C: VecComp> From<(C,C)> for SpriteVector<C> {
 }
 
 impl<C: VecComp>  SpriteVector<C> {
+    /// Creates a new SpriteVector from x and y components.
     pub fn new(x: C, y: C) -> Self {
         Self(Vector2d { x, y })
     }
@@ -194,15 +200,15 @@ impl<C: VecComp> From<Vector2d<C>> for SpriteVector<C> {
     }
 }
 
-
+/// Trait for normalizing vectors.
 pub trait VecNormalize {
+    /// Returns a normalized (unit) vector.
     fn normalize(&self) -> Self;
 }
 
-
 impl VecNormalize for Point {
-    /// Normalize the vector into a unit vector (keep direction, but magnitude is one)
-    /// if we would divide by zero return a vector of 0,0
+    /// Normalize the vector into a unit vector (keep direction, but magnitude is one).
+    /// If the vector is zero, returns (0,0).
     fn normalize(&self) -> Self {
         let mag = (self.x.pow(2) + self.y.pow(2)).isqrt();
         if mag == 0 {
@@ -213,29 +219,21 @@ impl VecNormalize for Point {
     }
 }
 
-
-// fn normalize_vector2d_f32(a_vec: micromath::vector::Vector2d<f32>) -> micromath::vector::Vector2d<f32> {
-//     let mag = micromath::vector::Vector::magnitude(a_vec);
-//     micromath::vector::Vector2d { x: a_vec.x / mag, y: a_vec.y / mag }
-// }
-
-
+/// Trait for 2D vector-like types.
 pub trait VectorLike2d<C> {
+    /// Returns the x component.
     fn get_x(self) -> C;
+    /// Returns the y component.
     fn get_y(self) -> C;
-
-    /// calculate the dot product of two vectors
+    /// Calculates the dot product.
     fn dot(self, rhs: Self) -> C;
-
-    /// Compute the magnitude of a vector
+    /// Returns the magnitude.
     fn magnitude(self) -> f32;
-
-    /// Compute the distance between two vectors
+    /// Returns the distance between two vectors.
     fn distance(self, rhs: Self) -> f32;
-
 }
 
-
+/// Wrapper for a scalar coefficient.
 pub struct Coefficient(pub f32);
 
 impl From<i32> for Coefficient {
@@ -256,29 +254,7 @@ impl From<Coefficient> for f32 {
     }
 }
 
-
-// #[derive(Clone, Copy, Debug, PartialEq, Default)]
-// pub struct VelocityCalculationResults<T: VecComp> {
-//     pub initial: SpriteVector<T>,
-//     pub collision_normal: SpriteVector<T>,
-//     pub normal: SpriteVector<T>,
-//     pub perpendicular: SpriteVector<T>,
-//     pub parallel: SpriteVector<T>,
-//     pub reflected: SpriteVector<T>,
-// }
-
-// impl<T: VecComp> defmt::Format for VelocityCalculationResults<T> {
-//     fn format(&self, fmt: defmt::Formatter) {
-//         defmt::write!(fmt, "vcr: i:{} cn:{} n:{} pe:{} pa:{} r:{}",
-//         self.initial,
-//         self.collision_normal,
-//         self.normal,
-//         self.perpendicular,
-//         self.parallel,
-//         self.reflected)
-//     }
-// }
-
+/// A 2D vector with f32 components for sprite physics.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SpriteVectorFloat(pub Vector2d<f32>);
 
@@ -367,9 +343,9 @@ impl Add for SpriteVectorFloat {
     }
 }
 
+/// A 2D vector with i32 components for sprite physics.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SpriteVectorInt(pub Vector2d<i32>);
-
 
 impl From<(i32,i32)> for SpriteVectorInt {
     fn from(value: (i32,i32)) -> Self {
@@ -440,41 +416,41 @@ impl Mul<Coefficient> for SpriteVectorInt {
     }
 }
 
-
+/// Trait for velocity-like types, supporting basic vector math and reflection.
 pub trait Velocity: Copy + Clone + PartialEq + defmt::Format + Add<Output = Self> + Neg<Output = Self> + Sub<Output = Self>
 where 
     Self: From<Point> + From<(i32,i32)> + From<(f32,f32)> + Mul<Coefficient, Output = Self>, 
 {
-    /// calculate the dot product of two vectors
+    /// Calculate the dot product of two vectors.
     fn dot(self, rhs: Self) -> f32;
 
-    /// Compute the magnitude of a vector
+    /// Compute the magnitude of a vector.
     fn magnitude(self) -> f32;
 
-    // /// Compute the distance between two vectors
-    // fn distance(self, rhs: Self) -> f32;
-
+    /// Returns the speed (magnitude).
     #[inline]
     fn speed(&self) -> f32 {
         self.magnitude()
     }
 
+    /// Returns the direction as a unit vector.
     #[inline]
     fn direction(&self) -> Self {
         self.normalize()
     }
 
+    /// Returns a zero vector.
     fn zero() -> Self;
 
+    /// Returns the x component as f32.
     fn get_x(self) -> f32;
+    /// Returns the y component as f32.
     fn get_y(self) -> f32;
 
-    /// Normalize the vector into a unit vector (keep direction, but magnitude is one)
-    /// try not to divide by zero 
+    /// Normalize the vector into a unit vector (keep direction, but magnitude is one).
     fn normalize(&self) -> Self;
 
-    /// rotate the vector 90 degrees
-    /// set x to negative y , and y to x
+    /// Rotate the vector 90 degrees counterclockwise.
     fn rotate90(self) -> Self
     {
         let x = -self.get_y();
@@ -482,9 +458,7 @@ where
         (x, y).into()
     }
 
-
-    /// Calculate the reflection off of the surface in the collision, given the surface_normal
-    /// 
+    /// Calculate the reflection off of the surface in the collision, given the surface_normal.
     fn calculate_reflection(&self, collision_normal: &Self) -> Self {
         let velocity = self;
 
@@ -495,14 +469,11 @@ where
         let surface_normal_directon = collision_normal.direction();
 
         // Calculate the component of the incoming velocity perpendicular to the collision surface
-        // this is the direction of the colision normal scaled by 
-        // the dot product of self and the direction of the collision normal
         let v_perpendicular = {
             surface_normal_directon * Coefficient(velocity.dot(surface_normal_directon))
         };
 
         // Calculate the component of the incoming velocity parallel to the collision surface
-        // this is simply self minus the perpendicular velocity
         let v_parallel = *velocity - v_perpendicular;
 
         // The reflected perpendicular velocity is reversed and scaled by the COR
@@ -522,12 +493,12 @@ where
         reflected
     }
 
+    /// Formats the velocity for defmt logging.
     fn format(&self, fmt: defmt::Formatter) {
         defmt::write!(fmt, "{{ x: {}, y: {} }}", self.get_x(), self.get_y())
     }
 
 }
-
 
 impl Velocity for SpriteVectorFloat {
     fn dot(self, rhs: Self) -> f32 {
@@ -568,7 +539,12 @@ impl Velocity for SpriteVectorFloat {
     }
 }
 
+//
+// nalgebra-based vector types and impls (enabled with "nalgebra" feature)
+//
+
 #[cfg(feature = "nalgebra")]
+/// A 2D vector with f32 components using nalgebra.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SpriteVectorFloatNa(pub Vector2<f32>);
 
@@ -713,8 +689,8 @@ impl Velocity for SpriteVectorFloatNa {
     }
 }
 
-
 #[cfg(feature = "nalgebra")]
+/// A 2D vector with i32 components using nalgebra.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SpriteVectorIntNa(pub Vector2<i32>);
 
@@ -754,6 +730,7 @@ impl Add for SpriteVectorIntNa {
 
 #[cfg(feature = "nalgebra")]
 impl SpriteVectorIntNa {
+    /// Creates a new SpriteVectorIntNa from x and y components.
     pub fn new(x: i32, y: i32) -> Self {
         Self(Vector2::new(x, y))
     }

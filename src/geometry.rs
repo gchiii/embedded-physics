@@ -1,19 +1,21 @@
 use embedded_graphics::{geometry::AnchorPoint, prelude::{Point, Size}, primitives::{Circle, Line, Polyline, Rectangle, Triangle}};
 use num_traits::Float;
 
-
+/// Extension trait for [`Point`] providing additional vector math utilities.
 pub trait PointExt {
+    /// Returns the magnitude (length) of the vector.
     fn magnitude(&self) -> i32;
     
-    /// dot product of two points, self and other
+    /// Computes the dot product of `self` and `other`.
     fn dot_product(&self, other: Point) -> i32;
 
-    /// distance squared between two points
+    /// Returns the squared distance between `self` and `other`.
     fn distance_squared(&self, other: Point) -> i32;
 
-    /// distance betwen points
+    /// Returns the distance between `self` and `other`.
     fn distance(&self, other: Point) -> i32;
 
+    /// Computes the cross product of `self` and `point`.
     fn cross_product(&self, point: Point) -> i32;
 }
 
@@ -38,7 +40,9 @@ impl PointExt for Point {
     }
 }
 
+/// Trait for types that have an area.
 pub trait Area {
+    /// Returns the area.
     fn area(&self) -> u32;
 }
 
@@ -48,21 +52,27 @@ impl Area for Size {
     }
 }
 
+/// Trait for computing the distance from a surface to a point.
 pub trait SurfaceDistance {
-    /// distance from nearest surface to point
+    /// Returns the distance from the nearest surface to the given point.
     fn distance(&self, point: impl Into<Point> + Copy) -> f32;
 }
 
+/// Trait for computing the surface normal at a point.
 pub trait SurfaceNormal {
-    /// compute the Vector Normal to the Surface between self and point as a Point
+    /// Computes the vector normal to the surface between self and the given point.
     fn surface_normal(&self, point: Point) -> Point;
 }
 
+/// Trait for finding the closest edge to a point.
 pub trait ClosestEdge {
+    /// Returns the closest edge (as a [`Line`]) to the given point.
     fn closest_edge(&self, point: Point) -> Line;
 }
 
+/// Trait for finding the closest point on a shape to a given point.
 pub trait ClosestPoint {
+    /// Returns the closest point on the shape to the given point.
     fn closest_point(&self, point: Point) -> Point;
 }
 
@@ -198,7 +208,7 @@ impl<'a> SurfaceDistance for Polyline<'a> {
 }
 
 impl SurfaceNormal for Circle {
-    // compute the surface normal between self and point
+    /// Computes the surface normal from the circle's center to the given point.
     fn surface_normal(&self, point: Point) -> Point {
         self.center() - point
     }
@@ -206,11 +216,15 @@ impl SurfaceNormal for Circle {
 }
 
 impl SurfaceDistance for Circle {
+    /// Returns the distance from the circle's surface to the given point.
     fn distance(&self, point: impl Into<Point> + Copy) -> f32 {
         (self.center().distance(point.into()) as u32 - (self.diameter / 2)) as f32
     }
 }
 
+/// Computes the intersection point of two lines (if any).
+///
+/// Returns `Some(Point)` if the lines intersect, or `None` if they are parallel.
 pub fn intersect_lines_i32(first_line: Line, other_line: Line) -> Option<Point> {   
     let a1 = first_line.end.y - first_line.start.y;
     let b1 = first_line.start.x - first_line.end.x;
@@ -231,36 +245,19 @@ pub fn intersect_lines_i32(first_line: Line, other_line: Line) -> Option<Point> 
     Some(Point { x, y})
 }
 
-// fn intersect_lines(first_line: Line, other_line: Line) -> Option<Point> {        
-//     let a1 = first_line.end.y - first_line.start.y;
-//     let b1 = first_line.start.x - first_line.end.x;
-//     let c1 = (a1 * first_line.start.x) + (b1 * first_line.start.y);
-
-//     let a2 = other_line.end.y - other_line.start.y;
-//     let b2 = other_line.start.x - other_line.end.x;
-//     let c2 = (a2 * other_line.start.x) + (b2 * other_line.start.y);
-
-//     let delta = a1 * b2 - a2 * b1;
-
-//     if delta == 0 {
-//         return None;
-//     }
-
-//     let x = F32((b2 * c1 - b1 * c2) as f32 / delta as f32);
-//     let y = F32((a1 * c2 - a2 * c1) as f32 / delta as f32);
-//     Some(Point {
-//         x: x.round().0 as i32,
-//         y: y.round().0 as i32,
-//     })
-// }
-
+/// Describes the relation between two lines.
 pub enum LineRelation {
+    /// The lines are parallel.
     Parallel,
+    /// The lines are colinear.
     Colinear,
+    /// The lines intersect at the given point.
     Intersect(Point),
+    /// The lines do not intersect.
     None,
 }
 
+/// Determines the relation between two lines, including intersection point if any.
 pub fn intersection(l1: &Line, l2: &Line) -> LineRelation {
     let a = l1.start;
     let b = l1.end;
@@ -291,14 +288,6 @@ pub fn intersection(l1: &Line, l2: &Line) -> LineRelation {
     }
 }
 
-
-// // slope / intercept form of a line is y = mx + b
-// fn calculat_slope_intercept_eq(p1: Point, p2: Point) {
-//     let delta = p2 - p1;
-//     let y_intercept = p1.y - ((delta.y * p1.x) / delta.x);
-// }
-
-
 #[cfg(feature = "nalgebra")]
 fn calculate_standard_form(p1: Point, p2: Point) -> (i32, i32, i32) {
     let delta = p2 - p1;
@@ -323,6 +312,8 @@ fn calculate_standard_form(p1: Point, p2: Point) -> (i32, i32, i32) {
 
 #[cfg(feature = "nalgebra")]
 extern crate nalgebra as na;
+
+/// Represents a line in standard form: ax + by = c.
 #[cfg(feature = "nalgebra")]
 pub struct LineEquationStdForm {
     /// x coefficient
@@ -335,12 +326,13 @@ pub struct LineEquationStdForm {
 
 #[cfg(feature = "nalgebra")]
 impl LineEquationStdForm {
+    /// Constructs a standard form line equation from two points.
     pub fn from_points(p1: Point, p2: Point) -> Self {
         let (x_coefficient, y_coefficient, constant) = calculate_standard_form(p1, p2);
         Self { a: x_coefficient as f32, b: y_coefficient as f32, c: constant as f32}
     }
     
-    // use num_complex::Complex;
+    /// Computes the intersection point with another line, if any.
     pub fn intersect(&self, other: &Self) -> Option<na::Matrix2x1<f32>> {
         // Create the coefficient matrix A
         let matrix_a = na::Matrix2::new(

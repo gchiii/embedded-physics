@@ -1,4 +1,3 @@
-
 use defmt::info;
 use embedded_graphics::prelude::{Angle, ContainsPoint, Dimensions, DrawTarget, PixelColor, Point, PointsIter, Transform};
 use embedded_graphics::primitives::{self, PrimitiveStyle, StyledDrawable};
@@ -19,10 +18,13 @@ use num_traits::{Float, ToPrimitive};
 
 use crate::geometry::{Area, ClosestEdge, ClosestPoint, PointExt, SurfaceNormal};
 use crate::vectors::*;
- 
 
-/// Make an enum that serves as a wrapper around the various Primitives from the embedded-graphics library
+#[cfg(feature = "framebuffer")]
+use embedded_graphics_framebuf::backends::FrameBufferBackend;
+
+/// An enum that serves as a wrapper around the various Primitives from the embedded-graphics library.
 /// 
+/// This allows for generic handling of different shapes as a single type.
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug, defmt::Format)]
 pub enum SpritePrimitive<'a> 
 {
@@ -33,8 +35,8 @@ pub enum SpritePrimitive<'a>
     Triangle(Triangle),
 }
 
-
 impl<'a> ContainsPoint for SpritePrimitive<'a> {
+    /// Checks if the given point is contained within the primitive.
     fn contains(&self, point: Point) -> bool {
         match self {
             SpritePrimitive::Line(line) => line.points().any(|p| p == point), 
@@ -47,13 +49,14 @@ impl<'a> ContainsPoint for SpritePrimitive<'a> {
 }
 
 impl<'a> Default for SpritePrimitive<'a> {
+    /// Returns a default primitive (a circle).
     fn default() -> Self {
         SpritePrimitive::Circle(Circle::default())
     }
 }
 
 impl<'a> SpritePrimitive<'a> {
-    /// center point of this primitive
+    /// Returns the center point of this primitive.
     pub fn center(&self) -> Point {
         match self {
             SpritePrimitive::Line(line) => line.bounding_box().center(),
@@ -68,57 +71,22 @@ impl<'a> SpritePrimitive<'a> {
                     .map(|p| p.y)
                     .sum();
                 Point::new(sum_x/3, sum_y/3)
-                // triangle.bounding_box().center()
             },
         }
     }
 
-    // fn edge_distance_squared(&self, point: Point) -> i32 {
-    //     match self {
-    //         SpritePrimitive::Line(line) => {
-    //             let p1 = line.closest_point(point);
-    //             p1.distance_squared(point)
-    //         },
-    //         SpritePrimitive::Circle(circle) => {
-    //             let center_distance_squared = circle.center().distance_squared(point);
-    //             // diameter = 2*radius
-    //             // diameter^2 = (2*radius)^2 = 4*(radius^2)
-    //             // (diameter^2)/4 = radius^2
-    //             let r_squared = (circle.diameter * circle.diameter) as i32 / 4;
-    //             center_distance_squared - r_squared
-    //         },
-    //         SpritePrimitive::Rectangle(rectangle) => {
-    //             let p1 = rectangle.closest_edge(point).closest_point(point);
-    //             p1.distance_squared(point)
-    //         },
-    //         SpritePrimitive::Polyline(polyline) => {
-    //             let p1 = polyline.closest_edge(point).closest_point(point);
-    //             p1.distance_squared(point)
-    //         },
-    //         SpritePrimitive::Triangle(triangle) => {
-    //             let p1 = triangle.closest_edge(point).closest_point(point);
-    //             p1.distance_squared(point)
-    //         },
-    //     }
-    // }
-
-    /// approximate distance
+    /// Approximate distance between the perimeters of two primitives.
     pub fn distance(&self, rhs: &Self) -> i32 {
         let p1 = self.perimeter_point_near(rhs.center());
         let p2 = rhs.perimeter_point_near(self.center());
         p1.distance(p2)
     }
 
-    /// closest point on perimeter to arbitrary point
+    /// Returns the closest point on the perimeter to an arbitrary point.
     pub fn perimeter_point_near(&self, point: Point) -> Point {
-                match self {
+        match self {
             SpritePrimitive::Line(line) => line.closest_point(point),
             SpritePrimitive::Circle(circle) => {
-                // delta = vector from point to center
-                // magnitude 
-                // radius = diameter / 2
-                // dx = (diam * d.x) / (2 * magnitude)
-                // dy = (diam * d.y) / (2 * magnitude)
                 let mut delta = point - circle.center();
                 let magnitude_x_2 = delta.magnitude() * 2;
                 if magnitude_x_2 != 0 {
@@ -132,7 +100,6 @@ impl<'a> SpritePrimitive<'a> {
             SpritePrimitive::Triangle(triangle) => triangle.closest_edge(point).closest_point(point),
         }
     }
-
 }
 
 
@@ -155,21 +122,21 @@ impl<'a, C: PixelColor> StyledDrawable<PrimitiveStyle<C>> for SpritePrimitive<'a
 }
 
 impl<'a> Area for SpritePrimitive<'a> {
+    /// Returns the area of the primitive.
     fn area(&self) -> u32 {
         match self {
             SpritePrimitive::Line(_line) => 0,
             SpritePrimitive::Rectangle(rectangle) => rectangle.size.area(),
             SpritePrimitive::Circle(circle) => {
-                        // Area = (π/4) × d^2, where 'd' is the diameter
-                        let d_squared = circle.diameter * circle.diameter;
-                        let area = (core::f32::consts::PI/4.0) * d_squared as f32;
-                        area as u32
-                    },
+                // Area = (π/4) × d^2, where 'd' is the diameter
+                let d_squared = circle.diameter * circle.diameter;
+                let area = (core::f32::consts::PI/4.0) * d_squared as f32;
+                area as u32
+            },
             SpritePrimitive::Polyline(polyline) => {
-                        // just use the bounding box for now, we can revisit later
-                        // polyline.points().map(|p| info!("{}", p));
-                        polyline.bounding_box().size.area()
-                    },
+                // just use the bounding box for now, we can revisit later
+                polyline.bounding_box().size.area()
+            },
             SpritePrimitive::Triangle(triangle) => {
                 let (p1, p2, p3) = triangle.vertices.into();
                 ((p2.x - p1.x) * (p3.y - p1.y) - (p3.x - p1.x) * (p2.y - p1.y)).unsigned_abs() / 2
@@ -262,9 +229,9 @@ where
 
 impl<'a, C: PixelColor, > Drawable for Sprite<'a, C> {
     type Color = C;
-
     type Output = ();
 
+    /// Draws the sprite on the given target.
     fn draw<D>(&self, target: &mut D) -> Result<Self::Output, D::Error>
     where
         D: DrawTarget<Color = Self::Color> {
@@ -281,6 +248,7 @@ impl<'a, C: PixelColor, > Drawable for Sprite<'a, C> {
 }
 
 impl<'a, C: PixelColor, > Default for Sprite<'a, C> {
+    /// Returns a default sprite (circle, default style, no velocity).
     fn default() -> Self {
         let shape = SpritePrimitive::default();
         let area = shape.area();
@@ -296,7 +264,7 @@ impl<'a, C: PixelColor, > Default for Sprite<'a, C> {
 }
 
 impl<'a, C: PixelColor, > Sprite<'a, C> {
-    
+    /// Creates a new sprite with the given name and shape.
     pub fn new(name: &'a str, shape: impl Into<SpritePrimitive<'a>>) -> Self {
         let shape: SpritePrimitive<'a> = shape.into();
         let area = shape.area();
@@ -308,6 +276,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
+    /// Sets the fill style for the sprite.
     pub fn with_style(self, style: PrimitiveStyle<C>) -> Self {
         Self {
             style,
@@ -315,6 +284,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
+    /// Sets the line style for the sprite (used for velocity vector).
     pub fn with_line_style(self, line_style: PrimitiveStyle<C>) -> Self {
         Self {
             line_style: Some(line_style),
@@ -322,6 +292,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
+    /// Sets the velocity for the sprite.
     pub fn with_velocity(self, velocity: SpriteVelocity) -> Self {
         Self {
             velocity: Some(velocity),
@@ -329,10 +300,12 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
         
+    /// Returns the shape of the sprite.
     pub fn shape(&self) -> SpritePrimitive<'a> {
         self.shape
     }
     
+    /// Returns the velocity of the sprite, or zero if not set.
     pub fn velocity(&self) -> SpriteVelocity {
         match self.velocity {
             Some(v) => v,
@@ -340,10 +313,12 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
     
+    /// Returns a mutable reference to the velocity.
     pub fn velocity_mut(&mut self) -> &mut Option<SpriteVelocity> {
         &mut self.velocity
     }
     
+    /// Sets the velocity of the sprite.
     pub fn set_velocity(&mut self, velocity: SpriteVelocity) {
         if velocity == Velocity::zero() {
             self.velocity = None;
@@ -351,11 +326,11 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
             self.velocity = Some(velocity);
         }
     }
-    
 }
 
 
 impl<'a, C: PixelColor, > Sprite<'a, C> {
+    /// Returns the direction of the sprite's velocity as a unit vector.
     pub fn direction(&self) -> SpriteVelocity {
         match self.velocity {
             Some(v) => v.direction(),
@@ -363,6 +338,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
+    /// Returns the speed (magnitude) of the sprite's velocity.
     pub fn speed(&self) -> f32 {
         match self.velocity {
             Some(v) => v.speed(),
@@ -370,7 +346,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }        
     }
 
-    /// Compute shape moved by velocity and rounded
+    /// Computes the next position of the sprite based on its velocity.
     pub fn next_position(&self) -> SpritePrimitive<'_> {
         match self.velocity {
             Some(v) => self.shape.translate(v.into()),
@@ -378,31 +354,35 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
+    /// Returns the area of the sprite.
     pub fn area(&self) -> u32 {
         self.area
     }
     
+    /// Returns true if the sprite is moving.
     pub fn is_moving(&self) -> bool {
         self.velocity.is_some()
     }
 
+    /// Returns the distance between this sprite and another.
     pub fn distance_between(&self, other: &Self) -> i32 {
         self.shape.distance(&other.shape)
     }
 
+    /// Returns the center point of the sprite.
     #[inline]
     pub fn center(&self) -> Point {
         self.shape.center()
     }
     
-    /// rough estimate of distance between the bounding boxes of this and other
+    /// Rough estimate of distance between the bounding boxes of this and another sprite.
     pub fn box_distance(&self, other: &Self) -> i32 {
         let area_of_distance = self.center().distance_squared(other.center());
         let area_of_objects = self.area() + other.area();
         area_of_distance - area_of_objects as i32
     }
 
-
+    /// Returns the box distance after moving both sprites.
     fn next_box_distance(&self, other: &Self) -> i32 {
         let p1 = self.next_position();
         let p2 = other.next_position();
@@ -411,6 +391,7 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         area_of_distance - area_of_objects as i32
     }
 
+    /// Returns true if the sprites are about to collide in the next step.
     pub fn about_to_collide(&self, other: &Self) -> bool {
         let current = self.box_distance(other);
         let next = self.next_box_distance(other);
@@ -422,26 +403,28 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
     
+    /// Returns true if the sprites are colliding.
     pub fn is_collision(&self, sprite2: &Self) -> bool {
         let distance = self.distance_between(sprite2);
         distance < 2
     }
     
+    /// Sets the velocity direction from an angle.
     pub fn set_direction_from_angle(&mut self, direction: Angle) {
         let radius = self.half_width().to_f32().unwrap() + 1.0;
         let angle = direction.to_radians();
         let (mut x, mut y) = Float::sin_cos(angle);
         x *= radius;
         y *= radius;
-        // self.set_velocity(GfxVec((x, y).into()));
         self.set_velocity(Point::new(x.to_i32().unwrap(), y.to_i32().unwrap()).into());
     }
 
+    /// Returns half the width of the sprite's bounding box.
     fn half_width(&self) -> u32 {
         self.shape.bounding_box().size.width / 2
     }
 
-    /// move object by applying the direction vector, while checking against containing rectangle
+    /// Moves the object by applying the direction vector, while checking against containing rectangle.
     pub fn move_object_bounded(&mut self, boundary: & impl Dimensions) {
         if let Some(mut delta) = self.velocity {
             let center = self.shape.center();
@@ -466,13 +449,14 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         }
     }
 
-    /// apply the velocity to the position of the shape (ignoring any collisions)
+    /// Applies the velocity to the position of the shape (ignoring any collisions).
     pub fn move_object(&mut self) {
         if let Some(delta) = self.velocity {        
             self.shape.translate_mut(delta.into());
         }
     }
 
+    /// Updates the velocity of the sprite after a collision with another sprite.
     pub fn update_velocity(&mut self, other: &Self) -> bool {        
         let vec = other.shape.surface_normal(self.shape.center());
         if vec == Point::zero() {
@@ -485,37 +469,84 @@ impl<'a, C: PixelColor, > Sprite<'a, C> {
         self.set_velocity(v2);
         v1 != v2
     }
-
 }
 
+/// A wrapper for a mutable buffer of pixel colors, used for framebuffer backends.
+#[derive(Debug)]
+pub struct SpriteContainerBuf<'a, C: PixelColor>(pub &'a mut [C]);
 
-// #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+
+#[cfg(feature = "framebuffer")]
+impl<'a, C: PixelColor> FrameBufferBackend for SpriteContainerBuf<'a, C> {
+    type Color = C;
+
+
+    fn set(&mut self, index: usize, color: Self::Color) {
+        self.0[index] = color
+    }
+
+    fn get(&self, index: usize) -> Self::Color {
+        self.0[index]
+    }
+
+    fn nr_elements(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl<'a, C: PixelColor> SpriteContainerBuf<'a, C> {
+    /// Creates a new SpriteContainerBuf from a mutable array reference.
+    pub fn new<const SIZE: usize>(buf: &'a mut [C; SIZE]) -> Self {
+        Self(buf)
+    }
+    
+    // pub const fn create_raw<const SIZE: usize>() -> [C; SIZE] {
+    //     [C; SIZE]
+    // }
+
+    // pub fn create_vec(width: usize, height: usize) -> Vec<C, esp_alloc::InternalMemory> {
+    //     let mut buf = Vec::<C, esp_alloc::InternalMemory>::with_capacity_in(width * height, esp_alloc::InternalMemory);
+    //     buf.resize(width * height, C::default());        
+    //     buf
+    // }
+}
+
+/// A container for managing multiple sprites within a boundary.
 #[derive(Clone, Debug, Default, defmt::Format)]
-pub struct SpriteContainer<'a, C: PixelColor> 
+pub struct SpriteContainer<'a, C: PixelColor, const MAX_SPRITES: usize> 
     where 
         C: PixelColor, 
 {
     boundary: Rectangle,
-    sprites: Vec<Sprite<'a, C>, 10>,
+    sprites: Vec<Sprite<'a, C>, MAX_SPRITES>,
     _phantom: core::marker::PhantomData<C>,
+    style: Option<PrimitiveStyle<C>>,
 }
 
-impl<'a, C: PixelColor> SpriteContainer<'a, C> {
+impl<'a, C: PixelColor + Default, const MAX_SPRITES: usize> SpriteContainer<'a, C, MAX_SPRITES> {
+    /// Creates a new SpriteContainer with the given boundary.
     pub fn new(boundary: Rectangle) -> Self {
         let sprites = Vec::new();
-        Self { boundary, sprites, _phantom: core::marker::PhantomData }
+
+        Self { 
+            boundary, 
+            sprites, 
+            _phantom: core::marker::PhantomData,
+            ..Default::default()
+         }
     }
 
+    /// Adds a sprite to the container.
     pub fn add_sprite(&mut self, sprite: Sprite<'a, C>) -> Result<(), Sprite<'a, C>> {
         self.sprites.push(sprite)
     }
 
+    /// Updates the positions of all sprites, handling collisions and boundary bounces.
     pub fn update_positions(&mut self) {
         let max_idx = self.sprites.len();
         'outer: for i in 0..max_idx {
             let (left, right) = self.sprites.split_at_mut(i);
             if let Some((current_sprite, right)) = right.split_first_mut() {
-                // info!("sprite: {} vel: {}", current_sprite.name, current_sprite.velocity());
                 if current_sprite.is_moving() {
                     // Iterate over the remaining parts to find other elements matching the predicate
                     for other_sprite in left.iter().chain(right.iter()) {
@@ -537,10 +568,16 @@ impl<'a, C: PixelColor> SpriteContainer<'a, C> {
             }
         }
     }
+    
+    /// Sets the style for the container's boundary.
+    pub fn set_style(&mut self, style: Option<PrimitiveStyle<C>>) {
+        self.style = style;
+    }
+    
 
 }
 
-impl<'a, C: PixelColor> Drawable for SpriteContainer<'a, C> {
+impl<'a, C: PixelColor, const MAX_SPRITES: usize> Drawable for SpriteContainer<'a, C, MAX_SPRITES> {
     type Color = C;
 
     type Output = ();
@@ -548,6 +585,9 @@ impl<'a, C: PixelColor> Drawable for SpriteContainer<'a, C> {
     fn draw<D>(&self, target: &mut D) -> Result<Self::Output, D::Error>
     where
         D: DrawTarget<Color = Self::Color> {
+        if let Some(s) = self.style {
+            self.boundary.draw_styled(&s, target)?;
+        }
         for sprite in self.sprites.iter() {
             sprite.draw(target)?;
         }
